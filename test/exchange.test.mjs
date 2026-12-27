@@ -8,11 +8,63 @@ import { Script } from 'node:vm';
 import { createDashboard } from '../src/server.mjs';
 import { run } from '../src/cli.mjs';
 import { defaults } from '../src/preferences.mjs';
+import { projectSnapshot, brief } from '../src/project.mjs';
 import { loadConfig, readStore, mailboxText, serializeRecord, parseMailbox, cleanupCandidates, recordHash, validateConfig, validateRecord } from '../src/protocol.mjs';
 
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const config = () => ({ schema: 1, title: 'Reusable workspace', identity: 'coordinator', participants: ['coordinator', 'researcher', 'reviewer'].map(id => ({ id, label: id })), mailboxDirectory: 'mailboxes', cleanup: 'approval', syncSeconds: 60, autoPull: true, autoPush: true, syncAfterWrite: true, commitPrefix: 'exchange' });
 const meta = (id, from = 'coordinator', to = 'researcher') => ({ schema: 1, id, from, to, kind: 'request', status: 'open', priority: 'normal', created: '2026-10-07T13:00:00Z', title: 'Review', reply_to: null });
+test('topics and short updates survive the CLI, browser writes and receipts', async () => {
+  const f = await fixture();
+  let app;
+  try {
+    const body = path.join(f.temp, 'update.md');
+    await writeFile(body, 'Tested on a new file.');
+    const args = ['--root', f.root, '--from', 'researcher', '--body-file', body];
+    await run(['send', ...args, '--to', 'coordinator', '--kind', 'report', '--topic', 'csv-export',
+      '--status', 'blocked', '--title', 'Export', '--summary', 'Offset lost', '--next', 'Agree on UTC'], () => {});
+    app = await start(f.root);
+    const { messages: [report], outboxVersion } = await app.state();
+    assert.equal(report.meta.summary, 'Offset lost');
+    assert.equal(report.meta.next, 'Agree on UTC');
+    for (const invalid of [{ topic: 'CSV' }, { topic: null }, { summary: '' }, { next: 'a\nb' }, { next: 'a'.repeat(281) }, { kind: 'reply' }])
+      assert.throws(() => validateRecord({ ...report.meta, ...invalid }, report.body, config()));
+    assert.equal((await app.call('message', { to: 'researcher', title: 'Use UTC', kind: 'decision',
+      text: 'Normalize dates.', reply_to: report.meta.id, version: outboxVersion })).status, 200);
+    const decision = (await app.state()).messages.find(r => r.meta.kind === 'decision');
+    assert.equal(decision.meta.topic, 'csv-export');
+    await run(['receipt', decision.meta.id, ...args], () => {});
+    await run(['list', '--root', f.root, '--topic', 'csv-export'], json => assert.equal(JSON.parse(json).length, 3));
+    assert.equal((await app.state()).candidates[0].eligible, true);
+  } finally { if (app) await app.stop(); await f.dispose(); }
+});
+
+test('overview separates active requests, source history, local filing, other agents and untriaged records', () => {
+  const c = { ...config(), showMonitoring: true };
+  const record = (id, fields = {}) => ({ meta: { ...meta(id, 'researcher', 'coordinator'), topic: 'export', kind: 'report', ...fields }, body: id, sha256: id });
+  const question = record('choose', { kind: 'question' });
+  const old = record('old', { status: 'blocked', created: '2026-10-07T14:00:00+02:00' });
+  const latest = record('latest', { status: 'done' });
+  const other = record('other', { from: 'reviewer', status: 'blocked' });
+  const peer = record('peer', { to: 'reviewer', status: 'blocked' });
+  const unfiled = record('legacy', { topic: undefined });
+  const messages = [question, old, latest, other, peer, unfiled, record('import', { kind: 'question', status: 'untriaged' })];
+  const s = projectSnapshot({ config: c, messages });
+  assert.deepEqual(s.actions.map(a => a.record.meta.id), ['other', 'choose']);
+  assert.equal(s.observed.length, 1);
+  assert.equal(s.imports.length, 1);
+  assert.equal(s.groups.length, 2);
+  assert.equal(s.groups[0].reports.length, 4);
+  assert.equal(brief(s, { mode: 'latest' }).some(x => x.id === 'old'), false);
+  assert.equal(brief(s, { mode: 'attention', query: 'choose' })[0].id, 'choose');
+  messages.push(record('response', { from: 'coordinator', to: 'researcher', kind: 'reply', reply_to: 'choose' }));
+  const filtered = projectSnapshot({ config: { ...c, showMonitoring: false }, messages }, { legacy: 'export' });
+  assert.equal(filtered.groups.length, 1);
+  assert.equal(filtered.following[0].record, question);
+  assert.equal(filtered.actions.length, 1);
+  assert.equal(filtered.byId.has('peer'), false);
+  assert.equal(unfiled.meta.topic, undefined);
+});
 async function fixture() {
   const temp = await mkdtemp(path.join(os.tmpdir(), 'exchange-test-')), root = path.join(temp, 'root');await mkdir(root);
   git(root, 'init');git(root, 'config', 'user.email', 'test@example.com');git(root, 'config', 'user.name', 'Test');

@@ -6,6 +6,7 @@
 {
   "schema": 1,
   "id": "demo-review",
+  "topic": "project-draft",
   "from": "operator",
   "to": "contributor",
   "kind": "request",

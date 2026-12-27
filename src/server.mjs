@@ -237,6 +237,10 @@ export async function createDashboard(root, options = {}) {
     if (data.reply_to && !store.messages.some(m => m.meta.id === data.reply_to && m.meta.to === config.identity && m.meta.from === data.to && m.meta.kind !== 'receipt')) throw new Error('Reply target must be an incoming message from this recipient.');
     const meta = { schema: 1, id: 'm-' + randomUUID(), from: config.identity, to: data.to, kind: data.kind || config.defaultKind, status: config.defaultStatus, priority: data.priority || config.defaultPriority, created: new Date().toISOString(), title: data.title, reply_to: data.reply_to || null };
     if (data.session !== undefined) meta.session = data.session;
+    const topic = data.topic === undefined && data.reply_to
+      ? store.messages.find(r => r.meta.id === data.reply_to).meta.topic : data.topic;
+    if (topic !== undefined) meta.topic = topic;
+    for (const key of ['summary', 'next']) if (data[key] !== undefined) meta[key] = data[key];
     if (meta.kind === 'receipt') throw new Error('Agents write receipts directly; use a reply here.');
     if (typeof data.text !== 'string') throw new Error('Message body must be text.'); validateRecord(meta, data.text, config);
     const records = store.files.find(f => f.relative === relative)?.records || [];
@@ -491,14 +495,18 @@ export async function createDashboard(root, options = {}) {
       if (!/^127\.0\.0\.1:\d+$/.test(req.headers.host || '')) return send(403, { error: 'Host denied' });
       const url = new URL(req.url, `http://${req.headers.host}`);
       if (req.method === 'GET' && url.pathname === '/') {
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'" });
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'" });
         return res.end((await readFile(path.join(here, 'dashboard.html'), 'utf8')).replace('__TOKEN__', token));
+      }
+      if (req.method === 'GET' && url.pathname === '/dashboard.css') {
+        res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return res.end(await readFile(path.join(here, 'dashboard.css'), 'utf8'));
       }
       if (req.method === 'GET' && url.pathname === '/favicon.svg') {
         res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-cache' });
         return res.end(await readFile(path.join(here, 'favicon.svg'), 'utf8'));
       }
-      const staticScripts = { '/markdown.js': 'markdown.js', '/onboarding.js': 'onboarding.js', '/vendor/marked.js': 'vendor/marked.js', '/vendor/purify.js': 'vendor/purify.js' };
+      const staticScripts = { '/project.mjs': 'project.mjs', '/overview.js': 'overview.js', '/markdown.js': 'markdown.js', '/onboarding.js': 'onboarding.js', '/vendor/marked.js': 'vendor/marked.js', '/vendor/purify.js': 'vendor/purify.js' };
       if (req.method === 'GET' && staticScripts[url.pathname]) {
         res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
         return res.end(await readFile(path.join(here, staticScripts[url.pathname]), 'utf8'));

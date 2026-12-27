@@ -1,6 +1,6 @@
 // Regenerate README images with synthetic data; never opens a real workspace.
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm, cp } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
@@ -15,7 +15,8 @@ await writeFile(gitConfig,'[user]\n\tname = Documentation example\n\temail = exa
 Object.assign(process.env,{GIT_CONFIG_GLOBAL:gitConfig,GIT_CONFIG_NOSYSTEM:'1'});
 async function captureOnboarding(browser){
  const appRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),home=path.join(sandbox,'home');await mkdir(home);
- const pairs=[[appRoot,'/home/you/SAGA'],[home,'/home/you']],swap=(text,forward)=>pairs.reduce((t,[real,shown])=>{const [a,b]=forward?[real,shown]:[shown,real];return t.split(JSON.stringify(a).slice(1,-1)).join(JSON.stringify(b).slice(1,-1)).split(a).join(b);},text);
+ const exampleHome=process.platform==='win32'?'C:\\Users\\operator':'/home/you';
+ const pairs=[[appRoot,path.join(exampleHome,'SAGA')],[home,exampleHome]],swap=(text,forward)=>pairs.reduce((t,[real,shown])=>{const [a,b]=forward?[real,shown]:[shown,real];return t.split(JSON.stringify(a).slice(1,-1)).join(JSON.stringify(b).slice(1,-1)).split(a).join(b);},text);
  for(const folder of ['Desktop','Documents','projects/website','projects/notes'])await mkdir(path.join(home,folder),{recursive:true});execFileSync('git',['init','-q'],{cwd:path.join(home,'projects','website')});
  const previousHome={HOME:process.env.HOME,USERPROFILE:process.env.USERPROFILE};Object.assign(process.env,{HOME:home,USERPROFILE:home});
  const setup=await createDashboard(appRoot,{noSync:true});await new Promise(resolve=>setup.server.listen(0,'127.0.0.1',resolve));
@@ -54,14 +55,26 @@ try{
  await mkdir(path.join(root,'docs'));await writeFile(path.join(root,'docs','export.md'),'# Export verification\n\nThe sample contains formulas, dates, and empty cells.\n\n| Cell type | Observed result |\n| --- | --- |\n| Formula | Preserved |\n| Empty cell | Position preserved |\n| Date | Default format |\n\nThese checks cover the sample only.');git('add','.');git('commit','-m','Synthetic documentation fixtures');
  app=await createDashboard(root,{noSync:true});await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
  browser=await chromium.launch({headless:true,...(process.env.DASHBOARD_BROWSER_CHANNEL?{channel:process.env.DASHBOARD_BROWSER_CHANNEL}:{})});const page=await browser.newPage({viewport:{width:1440,height:1200},deviceScaleFactor:1});page.on('pageerror',error=>{throw error;});await mkdir(output,{recursive:true});
+ const demoRoot=path.join(sandbox,'demo');
+ await cp(new URL('../examples/demo/',import.meta.url),demoRoot,{recursive:true});
+ execFileSync('git',['init','-q'],{cwd:demoRoot,windowsHide:true});
+ const demo=await createDashboard(demoRoot,{noSync:true});
+ try{
+   await new Promise(resolve=>demo.server.listen(0,'127.0.0.1',resolve));
+   const overview=await browser.newPage({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
+   await overview.goto('http://127.0.0.1:'+demo.server.address().port);
+   await overview.locator('#readingTitle').waitFor();
+   await overview.screenshot({path:path.join(output,'overview.png')});
+   await overview.close();
+ }finally{await new Promise(resolve=>demo.server.close(resolve));}
  await captureOnboarding(browser);
- await page.goto('http://127.0.0.1:'+app.server.address().port);await page.locator('.message-card').first().waitFor();
+ await page.goto('http://127.0.0.1:'+app.server.address().port);await page.locator('.queue-row').first().waitFor();await page.getByRole('button',{name:'Inbox',exact:true}).click();await page.locator('.message-card').first().waitFor();
  const capture=async name=>{await page.evaluate(()=>{document.activeElement?.blur();window.scrollTo({top:0,behavior:'instant'});});await page.waitForFunction(()=>window.scrollY===0);await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{window.scrollTo(0,0);resolve();}))));await page.screenshot({path:path.join(output,name+'.png'),fullPage:false});};
  await capture('read-report');
  await page.locator('a[data-file-path]').first().click();await page.locator('#fileContent h1').waitFor();await capture('file-preview');await page.getByRole('button',{name:'Close preview'}).click();
- await page.locator('.message-card').filter({has:page.locator('summary').filter({hasText:'CSV exports preserve formulas'})}).getByRole('button',{name:'Reply',exact:true}).click();await page.locator('[data-reply-form="m-export-report"] textarea').fill('Keep the current date format for now. Please document this limitation alongside the export checks.');await capture('reply');await page.getByRole('button',{name:'New message',exact:true}).click();
+ await page.locator('.message-card').filter({has:page.locator('summary').filter({hasText:'CSV exports preserve formulas'})}).locator('.reply-box > summary').click();await page.locator('[data-reply-form="m-export-report"] textarea').fill('Keep the current date format for now. Please document this limitation alongside the export checks.');await capture('reply');await page.getByRole('button',{name:'New message',exact:true}).click();
  await page.getByRole('button',{name:'Your outbox',exact:true}).click();await page.getByLabel('Recipient',{exact:true}).selectOption('reviewer');await page.getByLabel('Subject',{exact:true}).fill('Check export behavior in a second spreadsheet reader');await page.getByLabel('Message kind',{exact:true}).selectOption('request');await page.locator('#message').fill('Check the sample in another spreadsheet reader.\n\n- [ ] Verify formulas and empty cells.\n- [ ] Note any differences in date formatting.\n- [ ] Send your findings and the reader version.');await capture('send-task');
- await page.getByRole('button',{name:'Requests',exact:true}).click();await page.getByLabel('Filter status',{exact:true}).selectOption('waiting');const questionCard=page.locator('.message-card').filter({has:page.locator('summary').filter({hasText:'Should CSV exports preserve date formatting?'})});await questionCard.locator('summary').first().evaluate(e=>e.parentElement.open=true);await questionCard.getByRole('button',{name:'Reply',exact:true}).click();await questionCard.locator('textarea').fill('The default date format is acceptable for this export. Add an acceptance check that dates retain their values.');await page.evaluate(()=>{composeOpen=false;render();});await capture('answer-request');await page.getByRole('button',{name:'Clear filters',exact:true}).click();
+ await page.getByRole('button',{name:'Requests',exact:true}).click();await page.getByLabel('Filter status',{exact:true}).selectOption('waiting');const questionCard=page.locator('.message-card').filter({has:page.locator('summary').filter({hasText:'Should CSV exports preserve date formatting?'})});await questionCard.locator('summary').first().evaluate(e=>e.parentElement.open=true);await questionCard.locator('.reply-box > summary').click();await questionCard.locator('textarea').fill('The default date format is acceptable for this export. Add an acceptance check that dates retain their values.');await page.evaluate(()=>{composeOpen=false;render();});await capture('answer-request');await page.getByRole('button',{name:'Clear filters',exact:true}).click();
  await page.getByRole('button',{name:'Inbox',exact:true}).click();await page.getByLabel('Filter participant',{exact:true}).selectOption('researcher');await page.getByLabel('Filter participant',{exact:true}).selectOption('reviewer');await page.getByLabel('Filter status',{exact:true}).selectOption('waiting');await capture('filters');
  await page.getByRole('button',{name:'Completion review',exact:true}).click();await capture('completion-review');
  await page.setViewportSize({width:1440,height:2200});await page.getByRole('button',{name:'Settings',exact:true}).click();await page.locator('#settingsForm').waitFor();

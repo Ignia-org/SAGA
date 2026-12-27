@@ -28,7 +28,8 @@ try {
   app=await createDashboard(root,{noSync:true});await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
   browser=await chromium.launch({headless:true,...(process.env.DASHBOARD_BROWSER_CHANNEL?{channel:process.env.DASHBOARD_BROWSER_CHANNEL}:{})});const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(`http://127.0.0.1:${app.server.address().port}`);
-  await page.getByRole('heading',{name:'Inbox',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Project overview',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Inbox',exact:true}).click();
   await page.waitForFunction(()=>Boolean(state?.config));await page.getByRole('button',{name:'New message',exact:true}).click();const branchOrder=await page.evaluate(()=>{const original=state.branches;state.branches=[{name:'primary',ref:'primary',isPrimary:true,newMessages:0,updatedMessages:0},{name:'quiet',ref:'quiet',newMessages:0,updatedMessages:0},{name:'active',ref:'active',newMessages:2,updatedMessages:1},{name:'middle',ref:'middle',newMessages:1,updatedMessages:0}];renderBranches();const names=[...document.querySelectorAll('.branch-row strong')].map(e=>e.textContent);state.branches=original;renderBranches();return names;});assert.deepEqual(branchOrder,['primary','active','middle','quiet']);
 
   await page.locator('#branchSummary').click();assert.equal(await page.locator('#branchPanel').evaluate(e=>e.open),true);await page.locator('#branchRefreshHint').click();assert.equal(await page.locator('#branchPanel').evaluate(e=>e.open),true);await page.getByRole('heading',{name:'Inbox',exact:true}).click();assert.equal(await page.locator('#branchPanel').evaluate(e=>e.open),false);
@@ -73,7 +74,7 @@ await page.getByRole('button',{name:'Requests',exact:true}).click();assert.equal
   const handle=await page.locator('#composeHandle h3').boundingBox();await page.mouse.move(handle.x+20,handle.y+10);await page.mouse.down();await page.mouse.move(handle.x-200,handle.y+40);await page.mouse.up();assert.ok(await page.locator('#compose').evaluate(e=>parseFloat(e.style.left)<window.innerWidth-660));
   if(process.argv[3]){await mkdir(process.argv[3],{recursive:true});await page.screenshot({path:path.join(process.argv[3],'floating-composer.png'),fullPage:true});}
   await page.getByRole('button',{name:'Dock composer',exact:true}).click();assert.match(await page.getByLabel('Message body',{exact:true}).inputValue(),/remaining edge cases/);
-  const refreshBox=await page.locator('#refreshButton').boundingBox(),pushBox=await page.locator('#pushHeader').boundingBox();assert.ok(Math.abs(refreshBox.y-pushBox.y)<2);
+  await page.locator('#syncPanel summary').click();const refreshBox=await page.locator('#refreshButton').boundingBox(),pushBox=await page.locator('#pushHeader').boundingBox();assert.ok(Math.abs(refreshBox.y-pushBox.y)<2);
   if(process.argv[3]){await mkdir(process.argv[3],{recursive:true});await page.screenshot({path:path.join(process.argv[3],'compact-outbox.png'),fullPage:true});}
 
   await page.getByRole('button',{name:'Requests',exact:true}).click();await page.locator('summary').filter({hasText:'Verify export'}).waitFor();await page.getByRole('button',{name:'Your outbox',exact:true}).click();
@@ -85,7 +86,7 @@ await page.getByRole('button',{name:'Requests',exact:true}).click();assert.equal
   const base=`http://127.0.0.1:${app.server.address().port}`,state=await(await fetch(base+'/api/state',{headers:{'X-Dashboard-Token':app.token}})).json(),id=state.messages[0].meta.id;
   const bodyFile=path.join(temp,'result.md');await writeFile(bodyFile,'Completed export verification.');
   await run(['receipt',id,'--from','worker','--body-file',bodyFile,'--root',root],()=>{});git('add','mailboxes/receipts/worker.md');git('commit','-m','completion');
-  await page.getByRole('button',{name:'Refresh',exact:true}).click();await page.getByRole('button',{name:'Completion review',exact:true}).click();
+  await page.locator('#syncPanel summary').click();await page.getByRole('button',{name:'Refresh',exact:true}).click();await page.getByRole('button',{name:'Completion review',exact:true}).click();
   await page.getByRole('button',{name:'Approve and clean up',exact:true}).waitFor({timeout:15000});
   if(process.argv[3]){await mkdir(process.argv[3],{recursive:true});await page.screenshot({path:path.join(process.argv[3],'completion-review.png'),fullPage:true});}
   await page.getByRole('button',{name:'Approve and clean up',exact:true}).click();await page.getByRole('button',{name:'Confirm',exact:true}).click();await page.getByText('No completion receipts yet.',{exact:true}).waitFor();
@@ -94,7 +95,7 @@ await page.getByRole('button',{name:'Requests',exact:true}).click();assert.equal
   await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByLabel('Participant role',{exact:true}).nth(1).fill('Verifies research claims and identifies missing evidence.');await page.getByLabel('Report recipient ID',{exact:true}).nth(1).fill('owner');await page.getByLabel('Discover branches automatically',{exact:true}).check();await page.getByLabel('Branch refresh interval (minutes)',{exact:true}).fill('7');await page.getByLabel('Git synchronization interval (minutes)',{exact:true}).fill('3');await page.getByLabel('Cleanup policy',{exact:true}).selectOption('automatic');await page.getByRole('button',{name:'Save settings',exact:true}).click();await page.getByRole('button',{name:'Confirm',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#setting-cleanup')?.value==='automatic');assert.equal(await page.getByLabel('Participant role',{exact:true}).nth(1).inputValue(),'Verifies research claims and identifies missing evidence.');assert.equal(await page.getByLabel('Report recipient ID',{exact:true}).nth(1).inputValue(),'owner');assert.equal(await page.getByLabel('Branch refresh interval (minutes)',{exact:true}).inputValue(),'7');assert.equal(await page.getByLabel('Git synchronization interval (minutes)',{exact:true}).inputValue(),'3');
   await page.getByRole('button',{name:'Participant monitoring',exact:true}).click();assert.equal(await page.locator('#compose').isVisible(),false);
-  await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'Inbox',exact:true}).click();
+  await page.setViewportSize({width:390,height:844});await page.locator('#menu').click();await page.getByRole('button',{name:'Inbox',exact:true}).click();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
   if(process.argv[3])await page.screenshot({path:path.join(process.argv[3],'mobile-inbox.png'),fullPage:true});
   await page.evaluate(()=>{const node=document.createElement('div');node.id='pdf-test';node.innerHTML=renderMarkdown('[PDF](docs/study.pdf)');document.body.append(node);});const popupPromise=page.waitForEvent('popup');await page.locator('#pdf-test a').click();const popup=await popupPromise;await popup.waitForURL('**/files/pdf/**');await popup.close();

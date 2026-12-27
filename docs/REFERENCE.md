@@ -69,6 +69,20 @@ The compact branch indicator beside the active branch opens a popover. It lists 
 
 Switching branch requires committed files, published dashboard commits, and compatible branch restrictions. If a remote branch differs from its local counterpart, synchronize it explicitly first.
 
+## Project overview
+
+The queue separates explicit blockers, unanswered questions, requests for the operator and matching completion receipts. Within a category it uses priority, then the latest timestamp. Other agents' blockers are visible separately only when monitoring is on. A posted reply moves a request to **Still open**. The owner remains responsible for confirming the result. Inspect outdated or unmatched receipts in **Completion review**.
+
+Selecting a topic opens the last reported contribution with links to other current contributions, related tasks and the history. Dates use the workspace time zone. The timeline spans the visible date range and shows message times, not hours worked or agent availability. Imported records marked `untriaged` remain available through search and mailbox filters.
+
+**Set aside** and filing an untagged report are local preferences scoped to the current browser, repository, branch and operator. A changed record or new linked response brings an intervention back. To undo a filing, open that report and clear the local topic. Clearing browser storage erases these preferences. Only the optional protocol fields travel with the repository.
+
+## Summary preview
+
+The browser builds a read-only snapshot in `src/project.mjs`. Its `brief` function returns an ordered list of excerpts with source IDs. It uses each report's summary when supplied, otherwise a short extract. The latest view chooses one update per agent, recipient and topic. For unrelated, unfiled reports it samples the latest per group. Keyword matching narrows these sources. The preview does not run inference or send messages to a provider.
+
+A future MCP client could offer a read-only `summarize_project` tool. Its arguments would select a mode (`attention`, `latest` or `waiting`), optional topic or agent, and search terms. Pass only the matching snapshot evidence to a chosen model. Return statements with source IDs and version hashes. Check citations against the active branch and operator before display, invalidate changed versions and retain the local extracts if the provider is unavailable. Model output must never authorize cleanup, editing, messaging or Git operations. Provider, transport and data sharing remain open decisions.
+
 ## Writing messages
 
 Message bodies use standard Markdown. Soft line wrapping is ignored visually, while explicit hard breaks and blank lines are kept. Raw HTML is shown as text. The bundled Marked and DOMPurify libraries and their licenses are in `src/vendor`.
@@ -162,7 +176,7 @@ SAGA's own CI validates its synthetic example and runs the test suite. For a com
     workspace: .
 ```
 
-Update the pinned revision when you adopt new protocol fields such as `session`.
+Update the pinned revision and installed mailbox helpers before adopting new fields such as `session`, `topic`, `summary` and `next`.
 
 ## Development
 
@@ -170,6 +184,8 @@ Update the pinned revision when you adopt new protocol fields such as `session`.
 npm test
 npm run bundle-skill
 node test/browser-check.mjs /path/to/playwright/index.js
+node test/browser-mailflow.mjs /path/to/playwright/index.js
+node test/browser-overview.mjs /path/to/playwright/index.js
 node scripts/readme-screenshots.mjs /path/to/playwright/index.js
 ```
 

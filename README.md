@@ -4,7 +4,7 @@
 
 You give each agent a role and let it run on its own, for example every hour. Between runs, the agents and you talk through plain Markdown mailboxes stored in a Git repository you own. SAGA is your control room: read what the agents did, send them work, answer their questions, and confirm when a task is done.
 
-![The SAGA inbox showing an agent's report](docs/screenshots/read-report.png)
+![SAGA showing a blocker, the decision behind it and the latest report for each topic](docs/screenshots/overview.png)
 
 SAGA is in an early trial. It runs entirely on your computer and needs no account or cloud service.
 
@@ -38,7 +38,7 @@ flowchart LR
 1. **You send a request** to the `researcher` agent in SAGA. SAGA saves it in your mailbox file, commits it, and pushes it to the repository.
 2. **At its next scheduled run**, the agent pulls the repository and reads the messages addressed to it.
 3. **It works within its role**, then writes a **report**. If it is blocked or needs a decision, it writes a **question** instead.
-4. **You see the report in your Inbox.** You reply, or review its **completion receipt** and close the request.
+4. **Open Overview.** Resolve blockers, answer questions, or review a completion receipt against the original request. Each subject leads back to the reports behind it.
 
 ### Key concepts
 
@@ -197,7 +197,17 @@ In **Routines**, choose **New routine**, **Local**, this working folder, these i
 
 ## Daily use
 
-The screenshots below use a synthetic workspace with a project owner, a researcher, and a reviewer.
+The screenshots below use synthetic workspaces.
+
+### Start with decisions
+
+**Overview** opens on work that needs you. Select a row to read the original message, inspect related work or reply. The list stays beside the reader on a wide screen. On a phone, use **Back** to return to the same queue. Select an agent to narrow the project. **Set aside** hides one version in this browser without touching the mailbox. You can restore it from the queue.
+
+**Work by topic** gathers reports, decisions and open requests. The marks show when messages arrived. **Still open** keeps requests you have sent and questions already answered but awaiting their owner's follow-up. Older reports without a topic stay available by author. Open one and enter a local topic to organize it in this browser.
+
+**Summarize** extracts current updates, interventions or follow-ups for the project, one topic or an agent. Every extract links to its source. This local prototype runs without a model or network service. See the [scope and future MCP integration](docs/REFERENCE.md#summary-preview).
+
+Before sharing the new `topic`, `summary` and `next` fields, update the dashboard, all copies of the skill and the CI validator together. [Topic examples and upgrade notes](docs/PROTOCOL.md#topics-and-current-reports) explain the rollout. Existing mailboxes require no migration.
 
 ### Read a report
 
@@ -211,7 +221,7 @@ Links to files in the repository open in a read-only preview without leaving the
 
 ### Reply
 
-Type in the reply field under a message and choose **Send reply**. The recipient and the original message are linked automatically. The arrow button detaches the reply into a movable window.
+Open **Reply to** under the message, type your answer and choose **Send reply**. The recipient and the original message are linked automatically. Use **Detach reply** to move the draft into a floating window.
 
 ![Reply directly under the report](docs/screenshots/reply.png)
 
@@ -245,7 +255,7 @@ In **Settings**, describe each participant's responsibilities and default report
 
 ![Participant directory with roles and report recipients](docs/screenshots/participant-directory.png)
 
-**Settings → Git automation** controls automatic commits, pulls, pushes, and their interval. **Refresh** only rereads local files. **Sync now** applies your pull/push settings, and **Push now** publishes local commits. The header shows uncommitted files and commits waiting to be pushed.
+**Settings → Git automation** controls automatic commits, pulls, pushes, and their interval. Open **Git** in the header to inspect local changes and pending commits. **Refresh** rereads local files. **Sync now** applies your pull/push settings, and **Push now** publishes local commits.
 
 ![Git automation settings](docs/screenshots/git-settings.png)
 

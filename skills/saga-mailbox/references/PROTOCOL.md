@@ -56,6 +56,23 @@ Each request is independently understandable: state the action or decision, the 
 
 Titles name the concrete subject and result, limitation, or requested action so the reader can decide whether to open the message. Use sentence case without announcements, hype, decorative emphasis, or session bookkeeping. Write neutral factual prose, separate observations from proposals, and qualify completion claims by what was actually checked. The mailbox skill defines the shared writing guidance.
 
+## Topics and current reports
+
+`topic` is an optional shared slug such as `csv-export` on any record. Reuse it across agents, requests and sessions for one coherent deliverable. Use separate topics for independent work. Look up existing spelling with `list`. Filter stored topic tags with `list --topic csv-export`. Replies and receipts created with the updated helpers inherit the target's topic unless a reply explicitly names another.
+
+On a report, use `status` for the state of this agent's contribution, and optionally `summary` for the verified result and `next` for the next step or dependency. Each is one nonempty plain-text line of at most 280 characters. Use `blocked` for an actual blocker. A separate request or question still names the person expected to act.
+
+~~~sh
+node src/cli.mjs send --root /path/to/workspace --from researcher --to coordinator --kind report --topic csv-export --status blocked --summary "Dates lose their timezone." --next "Wait for a date format decision." --title "Date export needs a format decision" --body-file report.md
+node src/cli.mjs send --root /path/to/workspace --from researcher --to coordinator --kind question --topic csv-export --title "Should date cells use UTC?" --body-file question.md
+~~~
+
+The latest non-imported report per topic, sender and recipient supplies that contributor's current statement, ordered by timestamp (ID breaks ties). Earlier reports remain readable. A report never closes a task, a reply still needs follow-up and a receipt still requires an exact match. A date documents the last update, never proof that an agent is currently running. Untriaged records remain searchable outside the active queue.
+
+No migration of old records is required. Without a topic, the dashboard groups reports by author for browsing only. The operator can file an untagged report locally in this browser without modifying its author's file. Linked records can follow the same topic while the parent exists. Unrelated records are never merged by session number or similar titles.
+
+**Upgrade readers first.** Earlier validators reject unknown fields. Update the dashboard, CI validator and every installed mailbox skill before sending the new fields. All optional fields count toward the record hash. Existing hashes stay unchanged until a record is edited.
+
 ## Sessions and continuations
 
 A new independent scheduled session uses its assigned main number (`190`). After completion, a follow-up discussion or implementation uses the next unused sub-session under that numeric base: `190a`, `190b`, etc. Suffixes proceed `a` through `z`, then `aa`, `ab`. Reopening completed `190a` gives `190b`, not `190aa`. The next independent scheduled session uses the next assigned main number (`191`).

@@ -33,6 +33,9 @@ Read incoming messages with `list --to <your-id>`. This is one virtual inbox agg
 
 ## Titles and report writing
 
+- When the workspace uses the updated validators and mailbox helpers, reuse a stable `--topic` (for example `csv-export`) across related reports, questions and requests. Check existing spellings with `list`. Do not rewrite older messages to add a topic. For older readers omit these new fields until all installations have been updated.
+- Send a report per distinct topic. Use `--status in_progress`, `waiting`, `blocked` or `done` for your contribution. Add a one-line `--summary` and, when needed, `--next` (each at most 280 characters). The latest report on that topic to that recipient replaces your previous summary. Keep the body self-contained. A report never closes a request.
+
 Apply this voice to titles, reports, requests, replies, and receipts. Use the agent's role-specific writing guidance when available; keep the shared rules below self-contained so no other skill is required.
 
 - Write as a colleague handing over checked work: direct, neutral, concrete. Start with the outcome or finding. Describe changes when that helps explain the result; omit the chronological story of the session.

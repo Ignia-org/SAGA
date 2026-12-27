@@ -39,7 +39,7 @@ export async function run(args, write = console.log) {
   if (store.errors.length) throw new Error(store.errors.join('\n'));
   if (command === 'validate') { write(`Valid: ${store.messages.length} records in ${store.files.length} structured mailboxes.`); return; }
   if (command === 'list') {
-    const records = store.messages.filter(r => (!flags.to || r.meta.to === flags.to) && (!flags.from || r.meta.from === flags.from));
+    const records = store.messages.filter(r => (!flags.to || r.meta.to === flags.to) && (!flags.from || r.meta.from === flags.from) && (!flags.topic || r.meta.topic === flags.topic));
     write(JSON.stringify(records.map(r => ({ ...r.meta, sha256: r.sha256, body: r.body, file: r.file })), null, 2)); return;
   }
   if (!['receipt', 'send', 'close'].includes(command)) throw new Error('Commands: init, participants, validate, list, send, receipt, close. See PROTOCOL.md for arguments.');
@@ -56,6 +56,9 @@ export async function run(args, write = console.log) {
   const body = await readFile(path.resolve(root, flags['body-file']), 'utf8');
   const meta = { schema: 1, id: 'm-' + randomUUID(), from: flags.from, to: flags.to, kind: flags.kind || 'request', status: 'open', priority: flags.priority || 'normal', created: new Date().toISOString(), title: flags.title, reply_to: flags['reply-to'] || null };
   if (flags.session !== undefined) meta.session = flags.session;
+  if (command === 'send') {
+    for (const key of ['topic', 'status', 'summary', 'next']) if (flags[key] !== undefined) meta[key] = flags[key];
+  }
   if (command === 'receipt') {
     const request = store.messages.find(r => r.meta.id === positional[0]);
     if (!request || request.meta.to !== flags.from || request.meta.kind === 'receipt') throw new Error('Receipt must acknowledge an existing message addressed to you.');
@@ -64,8 +67,12 @@ export async function run(args, write = console.log) {
     meta.status = meta.outcome === 'completed' ? 'done' : 'blocked'; meta.reply_to = request.meta.id;
   }
   if (command === 'send' && meta.kind === 'receipt') throw new Error('Use the receipt command to create completion receipts.');
-  validateRecord(meta, body, config);
   if (meta.reply_to && !store.messages.some(r => r.meta.id === meta.reply_to && r.meta.from === meta.to && r.meta.to === meta.from)) throw new Error('Reply target must be a message addressed to you by this recipient.');
+  if (meta.reply_to && meta.topic === undefined) {
+    const topic = store.messages.find(r => r.meta.id === meta.reply_to).meta.topic;
+    if (topic) meta.topic = topic;
+  }
+  validateRecord(meta, body, config);
   const category = meta.kind === 'receipt' ? 'receipts' : 'outboxes', relative = `${config.mailboxDirectory}/${category}/${meta.from}.md`;
   const existing = store.files.find(f => f.relative === relative), file = await safePath(root, relative);
   const current = await readFile(file, 'utf8').catch(e => { if (e.code === 'ENOENT') return null; throw e; });

@@ -63,7 +63,15 @@ export function validateRecord(meta, body, config, location) {
   if (meta.reply_to != null && (typeof meta.reply_to !== 'string' || !slug.test(meta.reply_to))) fail('reply_to must be a message ID or null.');
   if (!body.trim() || body.includes(START) || body.includes(END)) fail('Body cannot be empty or contain protocol delimiters.');
   if (meta.session !== undefined && (typeof meta.session !== 'string' || (meta.session.length > 64 || !/^[1-9][0-9]*[a-z]*$/.test(meta.session)))) fail('session must be a positive integer string with an optional lowercase letter suffix, for example 190 or 190a (up to 64 characters, no leading zeros).');
-  const allowed = ['schema', 'id', 'from', 'to', 'kind', 'status', 'priority', 'created', 'title', 'reply_to', 'session'];
+  const allowed = ['schema', 'id', 'from', 'to', 'kind', 'status', 'priority', 'created', 'title', 'reply_to', 'session', 'topic'];
+  if (meta.topic !== undefined && (typeof meta.topic !== 'string' || !slug.test(meta.topic))) fail('topic must be a lowercase slug up to 64 characters.');
+  if (meta.kind === 'report') {
+    for (const key of ['summary', 'next']) {
+      allowed.push(key);
+      const value = meta[key];
+      if (value !== undefined && (typeof value !== 'string' || !value.trim() || /[\r\n]/.test(value) || value.length > 280)) fail(key + ' must be a nonempty line up to 280 characters.');
+    }
+  }
   if (meta.kind === 'receipt') {
     allowed.push('request_id', 'request_sha256', 'outcome');
     if (typeof meta.request_id !== 'string' || !slug.test(meta.request_id) || !/^[a-f0-9]{64}$/.test(meta.request_sha256) || !['completed', 'blocked', 'rejected'].includes(meta.outcome)) fail('Receipt requires request_id, request_sha256, and outcome.');
